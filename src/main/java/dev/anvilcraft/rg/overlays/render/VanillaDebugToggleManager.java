@@ -29,7 +29,9 @@ import net.minecraft.util.debug.DebugValueAccess;
 import net.neoforged.neoforge.client.event.RegisterDebugRenderersEvent;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Zero-Mixin bridge for Vanilla Debug Renderer Toggles and 3D Billboard Labels:
@@ -40,6 +42,7 @@ import java.util.Map;
  * </ul>
  */
 public final class VanillaDebugToggleManager {
+    private static final Set<ResourceKey<DebugScreenEntry>> MANAGED_ENABLED = new HashSet<>();
     private static final Map<String, ResourceKey<DebugScreenEntry>> DEBUG_ENTRY_RULES = Map.ofEntries(
         Map.entry("debug_chunk_borders", DebugScreenEntries.CHUNK_BORDERS),
         Map.entry("debug_entity_hitboxes", DebugScreenEntries.ENTITY_HITBOXES),
@@ -95,9 +98,15 @@ public final class VanillaDebugToggleManager {
         if (mc.debugEntries == null) {
             return;
         }
-        DebugScreenEntryStatus desired = enabled ? DebugScreenEntryStatus.ALWAYS_ON : DebugScreenEntryStatus.NEVER;
-        if (mc.debugEntries.getStatus(entry) != desired) {
-            mc.debugEntries.setStatus(entry, desired);
+        if (enabled) {
+            MANAGED_ENABLED.add(entry);
+            if (mc.debugEntries.getStatus(entry) != DebugScreenEntryStatus.ALWAYS_ON) {
+                mc.debugEntries.setStatus(entry, DebugScreenEntryStatus.ALWAYS_ON);
+            }
+        } else if (MANAGED_ENABLED.remove(entry)) {
+            if (mc.debugEntries.getStatus(entry) != DebugScreenEntryStatus.NEVER) {
+                mc.debugEntries.setStatus(entry, DebugScreenEntryStatus.NEVER);
+            }
         }
     }
 

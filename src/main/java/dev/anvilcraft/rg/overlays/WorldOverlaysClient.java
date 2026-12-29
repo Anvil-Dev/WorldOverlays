@@ -61,9 +61,9 @@ public class WorldOverlaysClient {
     private static void registerWorldRenderers() {
         RGWorldRenderHelper.register(WorldOverlays.id("world_overlays_main"), ctx -> {
             OverlayBillboardCache.clear();
-            LightLevelOverlay.collect(ctx);
-            ChunkAndRegionOverlays.collect(ctx);
             RangeAndEntityOverlays.collect(ctx);
+            ChunkAndRegionOverlays.collect(ctx);
+            LightLevelOverlay.collect(ctx);
             ShapeManager.getInstance().renderAll(ctx);
         });
     }
@@ -71,13 +71,13 @@ public class WorldOverlaysClient {
     private static void registerHotkeys() {
         RGKeybindManager km = RGKeybindManager.getInstance();
 
-        // Open WorldOverlays Config (O + C)
+        // Open WorldOverlays Config (J + K)
         km.register(
             ChordKeybind.builder(WorldOverlays.MODID + ":open_config")
                 .namespace(WorldOverlays.MODID)
                 .category("gui")
                 .displayName(Component.translatableWithFallback("world_overlays.keybind.open_config", "Open WorldOverlays Config"))
-                .defaultKeys(InputConstants.KEY_O, InputConstants.KEY_C)
+                .defaultKeys(InputConstants.KEY_J, InputConstants.KEY_K)
                 .context(KeyContext.INGAME)
                 .triggerMode(TriggerMode.PRESS)
                 .ordered(true)
@@ -85,13 +85,13 @@ public class WorldOverlaysClient {
                 .build()
         );
 
-        // Open 3D Shape Config GUI (O + S)
+        // Open 3D Shape Config GUI (J + G)
         km.register(
             ChordKeybind.builder(WorldOverlays.MODID + ":open_shapes")
                 .namespace(WorldOverlays.MODID)
                 .category("gui")
                 .displayName(Component.translatableWithFallback("world_overlays.keybind.open_shapes", "Open 3D Shape Manager"))
-                .defaultKeys(InputConstants.KEY_O, InputConstants.KEY_S)
+                .defaultKeys(InputConstants.KEY_J, InputConstants.KEY_G)
                 .context(KeyContext.INGAME)
                 .triggerMode(TriggerMode.PRESS)
                 .ordered(true)
@@ -99,20 +99,20 @@ public class WorldOverlaysClient {
                 .build()
         );
 
-        // Set fixed random-tick anchor to player position (O + R)
+        // Set fixed random-tick anchor to player position (J + R)
         km.register(
             ChordKeybind.builder(WorldOverlays.MODID + ":set_random_tick_anchor")
                 .namespace(WorldOverlays.MODID)
                 .category("overlays")
                 .displayName(Component.translatableWithFallback("world_overlays.keybind.set_random_tick_anchor", "Set Random Tick Anchor"))
-                .defaultKeys(InputConstants.KEY_O, InputConstants.KEY_R)
+                .defaultKeys(InputConstants.KEY_J, InputConstants.KEY_R)
                 .context(KeyContext.INGAME)
                 .triggerMode(TriggerMode.PRESS)
                 .ordered(true)
                 .onTrigger(() -> {
                     Minecraft mc = Minecraft.getInstance();
-                    if (mc.player != null) {
-                        OverlayDataCache.setFixedRandomTickAnchor(mc.player.position());
+                    if (mc.player != null && mc.level != null) {
+                        OverlayDataCache.setFixedRandomTickAnchor(mc.player.position(), mc.level.dimension());
                         RGClientNotifier.toast(Component.translatableWithFallback(
                             "world_overlays.notify.random_tick_anchor_set",
                             "Fixed Random Tick Anchor updated to player position"
@@ -122,24 +122,41 @@ public class WorldOverlaysClient {
                 .build()
         );
 
-        // Rule toggle hotkeys
-        bindRuleToggle(km, "overlays_enabled", InputConstants.KEY_O, InputConstants.KEY_M);
+        // Rule toggle hotkeys (F7 for Light Level; J + <key> ordered chords avoiding W/A/S/D/E/T/F/M/C/V)
+        bindRuleToggle(km, "overlays_enabled", InputConstants.KEY_J, InputConstants.KEY_O);
         bindRuleToggle(km, "overlay_light_level", InputConstants.KEY_F7);
-        bindRuleToggle(km, "overlay_slime_chunks", InputConstants.KEY_O, InputConstants.KEY_K);
-        bindRuleToggle(km, "overlay_spawn_chunks_real", InputConstants.KEY_O, InputConstants.KEY_P);
-        bindRuleToggle(km, "overlay_chunk_grid", InputConstants.KEY_O, InputConstants.KEY_G);
-        bindRuleToggle(km, "overlay_biome_border", InputConstants.KEY_O, InputConstants.KEY_B);
-        bindRuleToggle(km, "overlay_structures", InputConstants.KEY_O, InputConstants.KEY_T);
-        bindRuleToggle(km, "overlay_beacon_range", InputConstants.KEY_O, InputConstants.KEY_E);
-        bindRuleToggle(km, "overlay_villager_info", InputConstants.KEY_O, InputConstants.KEY_V);
-        bindRuleToggle(km, "shapes_enabled", InputConstants.KEY_O, InputConstants.KEY_H);
+        bindRuleToggle(km, "overlay_slime_chunks", InputConstants.KEY_J, InputConstants.KEY_L);
+        bindRuleToggle(km, "overlay_spawn_chunks_real", InputConstants.KEY_J, InputConstants.KEY_P);
+        bindRuleToggle(km, "overlay_chunk_grid", InputConstants.KEY_J, InputConstants.KEY_U);
+        bindRuleToggle(km, "overlay_biome_border", InputConstants.KEY_J, InputConstants.KEY_B);
+        bindRuleToggle(km, "overlay_structures", InputConstants.KEY_J, InputConstants.KEY_H);
+        bindRuleToggle(km, "overlay_beacon_range", InputConstants.KEY_J, InputConstants.KEY_N);
+        bindRuleToggle(km, "overlay_villager_info", InputConstants.KEY_J, InputConstants.KEY_I);
+        bindRuleToggle(km, "shapes_enabled", InputConstants.KEY_J, InputConstants.KEY_Y);
     }
 
     @SuppressWarnings("unchecked")
     private static void bindRuleToggle(RGKeybindManager km, String ruleSerialize, int... defaultKeys) {
         RGRule<?> raw = RollingGateClient.CLIENT_RULE_MANAGER.getRule(ruleSerialize);
         if (raw != null && raw.type() == Boolean.class) {
-            km.registerRuleToggle(WorldOverlays.MODID + ":toggle_" + ruleSerialize, (RGRule<Boolean>) raw, defaultKeys);
+            RGRule<Boolean> boolRule = (RGRule<Boolean>) raw;
+            Component name = Component.translatableWithFallback(boolRule.getNameTranslationKey(), boolRule.name());
+            km.register(
+                ChordKeybind.builder(WorldOverlays.MODID + ":toggle_" + ruleSerialize)
+                    .namespace(boolRule.namespace())
+                    .category(boolRule.categories().length > 0 ? boolRule.categories()[0] : "hotkeys")
+                    .displayName(name)
+                    .defaultKeys(defaultKeys)
+                    .ordered(defaultKeys.length > 1)
+                    .context(KeyContext.INGAME)
+                    .triggerMode(TriggerMode.PRESS)
+                    .onTrigger(() -> {
+                        boolean next = !Boolean.TRUE.equals(boolRule.getValue());
+                        RollingGateClient.CLIENT_RULE_MANAGER.setRuleValue(boolRule, next);
+                        RGClientNotifier.notifyRule(boolRule, next);
+                    })
+                    .build()
+            );
         }
     }
 

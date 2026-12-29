@@ -2,6 +2,7 @@ package dev.anvilcraft.rg.overlays.network;
 
 import dev.anvilcraft.rg.overlays.data.OverlayDataCache;
 import dev.anvilcraft.rg.overlays.data.StructureBoxData;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -76,7 +77,9 @@ public final class WorldOverlaysNetwork {
     }
 
     private static void sendWorldInfo(@NotNull ServerPlayer player, @NotNull ServerLevel level) {
-        long seed = level.getSeed();
+        boolean canReceiveSeed = !level.getServer().isDedicatedServer()
+            || CommandPermissionLevels.LEVEL_GAMEMASTERS.check(player.permissions());
+        long seed = canReceiveSeed ? level.getSeed() : 0L;
         BlockPos spawnPos = level.getLevelData().getRespawnData().pos();
         PacketDistributor.sendToPlayer(player, new WorldInfoSyncPayload(seed, spawnPos, level.dimension()));
     }

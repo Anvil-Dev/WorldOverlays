@@ -31,7 +31,7 @@ repositories {
 
 dependencies {
     implementation "dev.anvilcraft.rg:RollingGate:${rolling_gate_version}"
-    implementation "dev.anvilcraft.lib:anvillib-neoforge-26.4:${anvillib_version}"
+    implementation "dev.anvilcraft.lib:anvillib-util-neoforge-26.4:${anvillib_version}"
 }
 
 base {

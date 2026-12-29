@@ -14,14 +14,16 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntConsumer;
 
 /**
  * Editor screen for configuring an individual {@link ShapeConfig}'s type, center,
  * dimensions, color (ARGB), render mode, and snap-to-player setting.
  */
 public class ShapeEditScreen extends Screen {
-    private static final int HEADER_HEIGHT = 34;
-    private static final int FOOTER_HEIGHT = 34;
+    private static final int HEADER_HEIGHT = 28;
+    private static final int FOOTER_HEIGHT = 30;
+    private static final int ROW_STEP = 22;
 
     private final @Nullable Screen parent;
     private final ShapeConfig target;
@@ -46,8 +48,11 @@ public class ShapeEditScreen extends Screen {
     private boolean snapVal;
 
     private final List<FieldLabel> labels = new ArrayList<>();
-    private int swatchX = 0;
-    private int swatchY = 0;
+    private int swatchX = -1;
+    private int swatchY = -1;
+    private int scrollOffset = 0;
+    private int maxScroll = 0;
+    private int scrollTrackRight = 0;
 
     public ShapeEditScreen(@Nullable Screen parent, @NotNull ShapeConfig target, boolean isNew) {
         super(Component.translatableWithFallback(
@@ -85,128 +90,171 @@ public class ShapeEditScreen extends Screen {
     private void rebuildFields() {
         this.clearWidgets();
         this.labels.clear();
+        this.swatchX = -1;
+        this.swatchY = -1;
 
         int contentW = Math.min(440, this.width - 32);
         int left = (this.width - contentW) / 2;
-        int labelW = 120;
+        int labelW = Math.min(126, contentW / 3);
         int fieldX = left + labelW + 8;
         int fieldW = contentW - labelW - 8;
-        int y = HEADER_HEIGHT + 10;
-        int step = 24;
+        this.scrollTrackRight = left + contentW + 6;
+
+        int listTop = HEADER_HEIGHT + 6;
+        int listBottom = this.height - FOOTER_HEIGHT - 6;
+        int visibleHeight = Math.max(ROW_STEP, listBottom - listTop);
+
+        List<IntConsumer> rowBuilders = new ArrayList<>();
 
         // Name
-        this.labels.add(new FieldLabel("Name", left, y + 5));
-        EditBox nameBox = new EditBox(this.font, fieldX, y, fieldW, 18, Component.literal("Name"));
-        nameBox.setMaxLength(64);
-        nameBox.setValue(this.nameVal);
-        nameBox.setResponder(v -> this.nameVal = v);
-        this.addRenderableWidget(nameBox);
-        y += step;
+        rowBuilders.add(y -> {
+            Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.name", "Name");
+            this.labels.add(new FieldLabel(lbl, left, y + 5));
+            EditBox nameBox = new EditBox(this.font, fieldX, y, fieldW, 18, lbl);
+            nameBox.setMaxLength(64);
+            nameBox.setValue(this.nameVal);
+            nameBox.setResponder(v -> this.nameVal = v);
+            this.addRenderableWidget(nameBox);
+        });
 
         // Shape Type cycler
-        this.labels.add(new FieldLabel("Shape Type", left, y + 5));
-        Component typeComp = Component.translatableWithFallback(this.typeVal.translationKey(), this.typeVal.defaultDisplayName());
-        this.addRenderableWidget(Button.builder(typeComp, b -> {
-            ShapeType next = this.typeVal.next();
-            if (this.nameVal.equals(this.typeVal.defaultDisplayName())) {
-                this.nameVal = next.defaultDisplayName();
-            }
-            this.typeVal = next;
-            this.radiusXVal = formatDouble(next.defaultRadiusX());
-            this.radiusYVal = formatDouble(next.defaultRadiusY());
-            this.radiusZVal = formatDouble(next.defaultRadiusZ());
-            this.heightVal = Integer.toString(next.defaultHeight());
-            this.colorVal = next.defaultColor();
-            this.rebuildFields();
-        }).bounds(fieldX, y, fieldW, 18).build());
-        y += step;
+        rowBuilders.add(y -> {
+            Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.shape_type", "Shape Type");
+            this.labels.add(new FieldLabel(lbl, left, y + 5));
+            Component typeComp = Component.translatableWithFallback(this.typeVal.translationKey(), this.typeVal.defaultDisplayName());
+            this.addRenderableWidget(Button.builder(typeComp, b -> {
+                ShapeType next = this.typeVal.next();
+                if (this.nameVal.equals(this.typeVal.defaultDisplayName())) {
+                    this.nameVal = next.defaultDisplayName();
+                }
+                this.typeVal = next;
+                this.radiusXVal = formatDouble(next.defaultRadiusX());
+                this.radiusYVal = formatDouble(next.defaultRadiusY());
+                this.radiusZVal = formatDouble(next.defaultRadiusZ());
+                this.heightVal = Integer.toString(next.defaultHeight());
+                this.colorVal = next.defaultColor();
+                this.rebuildFields();
+            }).bounds(fieldX, y, fieldW, 18).build());
+        });
 
         // Render Type cycler
-        this.labels.add(new FieldLabel("Render Mode", left, y + 5));
-        Component rtComp = Component.translatableWithFallback(this.renderTypeVal.translationKey(), this.renderTypeVal.defaultDisplayName());
-        this.addRenderableWidget(Button.builder(rtComp, b -> {
-            this.renderTypeVal = this.renderTypeVal.next();
-            this.rebuildFields();
-        }).bounds(fieldX, y, fieldW, 18).build());
-        y += step;
+        rowBuilders.add(y -> {
+            Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.render_mode", "Render Mode");
+            this.labels.add(new FieldLabel(lbl, left, y + 5));
+            Component rtComp = Component.translatableWithFallback(this.renderTypeVal.translationKey(), this.renderTypeVal.defaultDisplayName());
+            this.addRenderableWidget(Button.builder(rtComp, b -> {
+                this.renderTypeVal = this.renderTypeVal.next();
+                this.rebuildFields();
+            }).bounds(fieldX, y, fieldW, 18).build());
+        });
 
         // Center X / Y / Z + Set to Player button
-        this.labels.add(new FieldLabel("Center (X / Y / Z)", left, y + 5));
-        int setPlayerW = 62;
-        int coordW = (fieldW - setPlayerW - 12) / 3;
-        addCoordBox(fieldX, y, coordW, this.centerXVal, v -> this.centerXVal = v);
-        addCoordBox(fieldX + coordW + 4, y, coordW, this.centerYVal, v -> this.centerYVal = v);
-        addCoordBox(fieldX + (coordW + 4) * 2, y, coordW, this.centerZVal, v -> this.centerZVal = v);
-        this.addRenderableWidget(Button.builder(Component.literal("Player"), b -> {
-            if (this.minecraft != null && this.minecraft.player != null) {
-                Vec3 p = this.minecraft.player.position();
-                this.centerXVal = formatDouble(Math.floor(p.x) + 0.5);
-                this.centerYVal = formatDouble(Math.floor(p.y));
-                this.centerZVal = formatDouble(Math.floor(p.z) + 0.5);
-                this.rebuildFields();
-            }
-        }).bounds(fieldX + (coordW + 4) * 3, y, setPlayerW, 18).build());
-        y += step;
+        rowBuilders.add(y -> {
+            Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.center", "Center (X / Y / Z)");
+            this.labels.add(new FieldLabel(lbl, left, y + 5));
+            int setPlayerW = 56;
+            int coordW = Math.max(24, (fieldW - setPlayerW - 12) / 3);
+            addCoordBox(fieldX, y, coordW, this.centerXVal, v -> this.centerXVal = v);
+            addCoordBox(fieldX + coordW + 4, y, coordW, this.centerYVal, v -> this.centerYVal = v);
+            addCoordBox(fieldX + (coordW + 4) * 2, y, coordW, this.centerZVal, v -> this.centerZVal = v);
+            Component playerBtnLabel = Component.translatableWithFallback("world_overlays.gui.shape_edit.player", "Player");
+            this.addRenderableWidget(Button.builder(playerBtnLabel, b -> {
+                if (this.minecraft != null && this.minecraft.player != null) {
+                    Vec3 p = this.minecraft.player.position();
+                    this.centerXVal = formatDouble(Math.floor(p.x) + 0.5);
+                    this.centerYVal = formatDouble(Math.floor(p.y));
+                    this.centerZVal = formatDouble(Math.floor(p.z) + 0.5);
+                    this.rebuildFields();
+                }
+            }).bounds(fieldX + (coordW + 4) * 3, y, setPlayerW, 18).build());
+        });
 
         // Dimensions based on ShapeType
         if (this.typeVal.usesIndependentRadii()) {
-            this.labels.add(new FieldLabel("Radii (X / Y / Z)", left, y + 5));
-            int w3 = (fieldW - 8) / 3;
-            addCoordBox(fieldX, y, w3, this.radiusXVal, v -> this.radiusXVal = v);
-            addCoordBox(fieldX + w3 + 4, y, w3, this.radiusYVal, v -> this.radiusYVal = v);
-            addCoordBox(fieldX + (w3 + 4) * 2, y, w3, this.radiusZVal, v -> this.radiusZVal = v);
-            y += step;
+            rowBuilders.add(y -> {
+                Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.radii", "Radii (X / Y / Z)");
+                this.labels.add(new FieldLabel(lbl, left, y + 5));
+                int w3 = (fieldW - 8) / 3;
+                addCoordBox(fieldX, y, w3, this.radiusXVal, v -> this.radiusXVal = v);
+                addCoordBox(fieldX + w3 + 4, y, w3, this.radiusYVal, v -> this.radiusYVal = v);
+                addCoordBox(fieldX + (w3 + 4) * 2, y, w3, this.radiusZVal, v -> this.radiusZVal = v);
+            });
         } else if (this.typeVal.usesEndPoint()) {
-            this.labels.add(new FieldLabel("End (X / Y / Z)", left, y + 5));
-            int w3 = (fieldW - 8) / 3;
-            addCoordBox(fieldX, y, w3, this.endXVal, v -> this.endXVal = v);
-            addCoordBox(fieldX + w3 + 4, y, w3, this.endYVal, v -> this.endYVal = v);
-            addCoordBox(fieldX + (w3 + 4) * 2, y, w3, this.endZVal, v -> this.endZVal = v);
-            y += step;
+            rowBuilders.add(y -> {
+                Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.end", "End (X / Y / Z)");
+                this.labels.add(new FieldLabel(lbl, left, y + 5));
+                int w3 = (fieldW - 8) / 3;
+                addCoordBox(fieldX, y, w3, this.endXVal, v -> this.endXVal = v);
+                addCoordBox(fieldX + w3 + 4, y, w3, this.endYVal, v -> this.endYVal = v);
+                addCoordBox(fieldX + (w3 + 4) * 2, y, w3, this.endZVal, v -> this.endZVal = v);
+            });
         } else if (!this.typeVal.isFixedPresetRadius()) {
-            this.labels.add(new FieldLabel("Radius", left, y + 5));
-            addCoordBox(fieldX, y, fieldW, this.radiusXVal, v -> this.radiusXVal = v);
-            y += step;
+            rowBuilders.add(y -> {
+                Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.radius", "Radius");
+                this.labels.add(new FieldLabel(lbl, left, y + 5));
+                addCoordBox(fieldX, y, fieldW, this.radiusXVal, v -> this.radiusXVal = v);
+            });
         }
 
         if (this.typeVal.usesHeight()) {
-            this.labels.add(new FieldLabel("Height", left, y + 5));
-            addCoordBox(fieldX, y, fieldW, this.heightVal, v -> this.heightVal = v);
-            y += step;
+            rowBuilders.add(y -> {
+                Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.height", "Height");
+                this.labels.add(new FieldLabel(lbl, left, y + 5));
+                addCoordBox(fieldX, y, fieldW, this.heightVal, v -> this.heightVal = v);
+            });
         }
 
         if (this.typeVal.usesYClip()) {
-            this.labels.add(new FieldLabel("Clip Y (Min / Max)", left, y + 5));
-            int w2 = (fieldW - 4) / 2;
-            addCoordBox(fieldX, y, w2, this.minYVal, v -> this.minYVal = v);
-            addCoordBox(fieldX + w2 + 4, y, w2, this.maxYVal, v -> this.maxYVal = v);
-            y += step;
+            rowBuilders.add(y -> {
+                Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.clip_y", "Clip Y (Min / Max)");
+                this.labels.add(new FieldLabel(lbl, left, y + 5));
+                int w2 = (fieldW - 4) / 2;
+                addCoordBox(fieldX, y, w2, this.minYVal, v -> this.minYVal = v);
+                addCoordBox(fieldX + w2 + 4, y, w2, this.maxYVal, v -> this.maxYVal = v);
+            });
         }
 
         // Color (#AARRGGBB) + swatch
-        this.labels.add(new FieldLabel("Color (#AARRGGBB)", left, y + 5));
-        this.swatchX = fieldX + fieldW - 18;
-        this.swatchY = y;
-        EditBox colorBox = new EditBox(this.font, fieldX, y, fieldW - 24, 18, Component.literal("Color"));
-        colorBox.setMaxLength(16);
-        colorBox.setValue(this.colorVal);
-        colorBox.setResponder(v -> this.colorVal = v);
-        this.addRenderableWidget(colorBox);
-        y += step;
+        rowBuilders.add(y -> {
+            Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.color", "Color (#AARRGGBB)");
+            this.labels.add(new FieldLabel(lbl, left, y + 5));
+            this.swatchX = fieldX + fieldW - 18;
+            this.swatchY = y;
+            EditBox colorBox = new EditBox(this.font, fieldX, y, fieldW - 24, 18, lbl);
+            colorBox.setMaxLength(16);
+            colorBox.setValue(this.colorVal);
+            colorBox.setResponder(v -> this.colorVal = v);
+            this.addRenderableWidget(colorBox);
+        });
 
         // Snap to player
-        this.labels.add(new FieldLabel("Snap to Player", left, y + 5));
-        this.addRenderableWidget(Button.builder(
-            Component.literal(this.snapVal ? "ON" : "OFF")
-                .withStyle(this.snapVal ? ChatFormatting.GREEN : ChatFormatting.RED),
-            b -> {
-                this.snapVal = !this.snapVal;
-                this.rebuildFields();
+        rowBuilders.add(y -> {
+            Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.snap_to_player", "Snap to Player");
+            this.labels.add(new FieldLabel(lbl, left, y + 5));
+            this.addRenderableWidget(Button.builder(
+                Component.literal(this.snapVal ? "ON" : "OFF")
+                    .withStyle(this.snapVal ? ChatFormatting.GREEN : ChatFormatting.RED),
+                b -> {
+                    this.snapVal = !this.snapVal;
+                    this.rebuildFields();
+                }
+            ).bounds(fieldX, y, 80, 18).build());
+        });
+
+        int totalHeight = rowBuilders.size() * ROW_STEP;
+        this.maxScroll = Math.max(0, totalHeight - visibleHeight);
+        this.scrollOffset = Math.clamp(this.scrollOffset, 0, this.maxScroll);
+
+        for (int i = 0; i < rowBuilders.size(); i++) {
+            int rowY = listTop + i * ROW_STEP - this.scrollOffset;
+            if (rowY < listTop - 2 || rowY + 18 > listBottom + 2) {
+                continue;
             }
-        ).bounds(fieldX, y, 80, 18).build());
+            rowBuilders.get(i).accept(rowY);
+        }
 
         // Footer Save / Cancel
-        int footerY = this.height - 26;
+        int footerY = this.height - FOOTER_HEIGHT + 5;
         int btnW = 100;
         int gap = 10;
         int startX = (this.width - (btnW * 2 + gap)) / 2;
@@ -219,6 +267,16 @@ public class ShapeEditScreen extends Screen {
             CommonComponents.GUI_CANCEL,
             b -> this.onClose()
         ).bounds(startX + btnW + gap, footerY, btnW, 20).build());
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (scrollY != 0 && this.maxScroll > 0) {
+            this.scrollOffset = Math.clamp(this.scrollOffset - (int) (scrollY * ROW_STEP), 0, this.maxScroll);
+            this.rebuildFields();
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     private void addCoordBox(int x, int y, int width, String initial, java.util.function.Consumer<String> responder) {
@@ -267,16 +325,26 @@ public class ShapeEditScreen extends Screen {
         graphics.fill(0, HEADER_HEIGHT, this.width, HEADER_HEIGHT + 1, 0xFF334155);
         graphics.fill(0, this.height - FOOTER_HEIGHT, this.width, this.height - FOOTER_HEIGHT + 1, 0xFF334155);
 
-        graphics.text(this.font, this.title, (this.width - this.font.width(this.title)) / 2, 12, 0xFFF1F5F9, true);
+        graphics.text(this.font, this.title, (this.width - this.font.width(this.title)) / 2, 10, 0xFFF1F5F9, true);
 
         for (FieldLabel lbl : this.labels) {
             graphics.text(this.font, lbl.text, lbl.x, lbl.y, 0xFFE2E8F0, false);
         }
 
-        if (this.swatchX > 0) {
+        if (this.swatchX >= 0 && this.swatchY >= 0) {
             int argb = RGColorUtil.parseArgb(this.colorVal, 0x90FF4444);
             graphics.fill(this.swatchX, this.swatchY, this.swatchX + 18, this.swatchY + 18, 0xFFCBD5E1);
             graphics.fill(this.swatchX + 1, this.swatchY + 1, this.swatchX + 17, this.swatchY + 17, 0xFF000000 | (argb & 0x00FFFFFF));
+        }
+
+        if (this.maxScroll > 0) {
+            int trackTop = HEADER_HEIGHT + 6;
+            int trackBottom = this.height - FOOTER_HEIGHT - 6;
+            int trackH = Math.max(16, trackBottom - trackTop);
+            int thumbH = Math.max(16, trackH * trackH / (trackH + this.maxScroll));
+            int thumbY = trackTop + (trackH - thumbH) * this.scrollOffset / this.maxScroll;
+            graphics.fill(this.scrollTrackRight, trackTop, this.scrollTrackRight + 3, trackBottom, 0x55334155);
+            graphics.fill(this.scrollTrackRight, thumbY, this.scrollTrackRight + 3, thumbY + thumbH, 0xCC94A3B8);
         }
 
         super.extractRenderState(graphics);
@@ -312,6 +380,6 @@ public class ShapeEditScreen extends Screen {
         }
     }
 
-    private record FieldLabel(String text, int x, int y) {
+    private record FieldLabel(Component text, int x, int y) {
     }
 }

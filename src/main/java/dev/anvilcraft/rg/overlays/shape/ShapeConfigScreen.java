@@ -115,7 +115,7 @@ public class ShapeConfigScreen extends Screen {
             this.addRenderableWidget(editBtn);
 
             Button dupBtn = Button.builder(
-                Component.literal("Dup"),
+                Component.translatableWithFallback("world_overlays.gui.shapes.dup", "Dup"),
                 b -> {
                     ShapeManager.getInstance().addShape(shape.copy());
                     this.rebuildLayout();
@@ -210,19 +210,40 @@ public class ShapeConfigScreen extends Screen {
                     row.shape.type.translationKey(),
                     row.shape.type.defaultDisplayName()
                 ).getString();
-                String summary = row.shape.name + " [" + typeLabel + "]";
+                String renderTypeLabel = Component.translatableWithFallback(
+                    row.shape.renderType.translationKey(),
+                    row.shape.renderType.defaultDisplayName()
+                ).getString();
+                int maxTextWidth = Math.max(40, row.width - 28);
+                String summary = trimToWidth(row.shape.name + " [" + typeLabel + "]", maxTextWidth);
                 graphics.text(this.font, summary, row.x + 24, row.y + 4, 0xFFF1F5F9, false);
 
+                String snappedLabel = Component.translatableWithFallback(
+                    "world_overlays.gui.shapes.snapped_to_player",
+                    "Snapped to Player"
+                ).getString();
                 String coords = row.shape.snapToPlayer
-                    ? "Snapped to Player | " + row.shape.renderType.defaultDisplayName()
+                    ? snappedLabel + " | " + renderTypeLabel
                     : String.format("(%.1f, %.1f, %.1f) r=%.1f | %s",
                         row.shape.centerX, row.shape.centerY, row.shape.centerZ,
-                        row.shape.radiusX, row.shape.renderType.defaultDisplayName());
-                graphics.text(this.font, coords, row.x + 24, row.y + 14, 0xFF94A3B8, false);
+                        row.shape.radiusX, renderTypeLabel);
+                graphics.text(this.font, trimToWidth(coords, maxTextWidth), row.x + 24, row.y + 14, 0xFF94A3B8, false);
             }
         }
 
         super.extractRenderState(graphics);
+    }
+
+    private String trimToWidth(String text, int maxWidth) {
+        if (this.font.width(text) <= maxWidth) {
+            return text;
+        }
+        String ellipsis = "...";
+        int ellipsisW = this.font.width(ellipsis);
+        if (maxWidth <= ellipsisW) {
+            return "";
+        }
+        return this.font.plainSubstrByWidth(text, maxWidth - ellipsisW) + ellipsis;
     }
 
     @Override

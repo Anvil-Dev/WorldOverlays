@@ -46,6 +46,7 @@ public final class OverlayDataCache {
     private static @Nullable BlockPos syncedSpawnPos = null;
     private static @Nullable ResourceKey<Level> syncedDimension = null;
     private static @Nullable Vec3 fixedRandomTickAnchor = null;
+    private static @Nullable ResourceKey<Level> fixedRandomTickDimension = null;
 
     private static volatile List<StructureBoxData> structures = List.of();
     private static volatile Map<UUID, VillagerExtraInfo> villagerInfoMap = Map.of();
@@ -60,13 +61,14 @@ public final class OverlayDataCache {
         syncedSpawnPos = null;
         syncedDimension = null;
         fixedRandomTickAnchor = null;
+        fixedRandomTickDimension = null;
         structures = List.of();
         villagerInfoMap = Map.of();
         tickCounter = 0;
     }
 
     public static void setSyncedWorldInfo(long seed, @NotNull BlockPos spawnPos, @NotNull ResourceKey<Level> dimension) {
-        syncedSeed = seed;
+        syncedSeed = seed != 0L ? seed : null;
         syncedSpawnPos = spawnPos.immutable();
         syncedDimension = dimension;
     }
@@ -87,8 +89,16 @@ public final class OverlayDataCache {
         return fixedRandomTickAnchor;
     }
 
-    public static void setFixedRandomTickAnchor(@Nullable Vec3 pos) {
+    public static @Nullable Vec3 getFixedRandomTickAnchor(@NotNull ResourceKey<Level> dimension) {
+        if (fixedRandomTickAnchor != null && dimension.equals(fixedRandomTickDimension)) {
+            return fixedRandomTickAnchor;
+        }
+        return null;
+    }
+
+    public static void setFixedRandomTickAnchor(@Nullable Vec3 pos, @Nullable ResourceKey<Level> dimension) {
         fixedRandomTickAnchor = pos;
+        fixedRandomTickDimension = pos != null ? dimension : null;
     }
 
     /**

@@ -11,7 +11,7 @@ import java.util.List;
  * Minecraft's native {@link net.minecraft.gizmos.Gizmos#billboardText} API.
  */
 public final class OverlayBillboardCache {
-    private static final int MAX_LABELS = 512;
+    private static final int MAX_LABELS = 1024;
     private static final List<Label> LABELS = new ArrayList<>();
 
     private OverlayBillboardCache() {

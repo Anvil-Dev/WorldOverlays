@@ -53,13 +53,15 @@ public final class ChunkAndRegionOverlays {
             renderSpawnChunksAround(ctx, level, playerBlock, color, lineWidth);
         }
         if (WorldOverlaysRules.overlayRandomTickFixed) {
-            Vec3 anchor = OverlayDataCache.getFixedRandomTickAnchor();
-            if (anchor == null) {
+            Vec3 anchor = OverlayDataCache.getFixedRandomTickAnchor(level.dimension());
+            if (anchor == null && OverlayDataCache.getFixedRandomTickAnchor() == null) {
                 anchor = playerPos;
-                OverlayDataCache.setFixedRandomTickAnchor(anchor);
+                OverlayDataCache.setFixedRandomTickAnchor(anchor, level.dimension());
             }
-            int color = RGColorUtil.parseArgb(WorldOverlaysRules.colorRandomTickFixed, 0xCCEE44EE);
-            renderRandomTickRange(ctx, level, anchor, color, lineWidth);
+            if (anchor != null) {
+                int color = RGColorUtil.parseArgb(WorldOverlaysRules.colorRandomTickFixed, 0xCCEE44EE);
+                renderRandomTickRange(ctx, level, anchor, color, lineWidth);
+            }
         }
         if (WorldOverlaysRules.overlayRandomTickPlayer) {
             int color = RGColorUtil.parseArgb(WorldOverlaysRules.colorRandomTickPlayer, 0xCC55FFAA);
