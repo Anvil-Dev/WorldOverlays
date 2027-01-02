@@ -187,6 +187,7 @@
   "world_overlays.gui.shapes.add": "+ 新增图形",
   "world_overlays.gui.shapes.edit": "编辑",
   "world_overlays.gui.shapes.dup": "复制",
+  "world_overlays.gui.shapes.copy_suffix": " 副本",
   "world_overlays.gui.shapes.snap": "吸附",
   "world_overlays.gui.shapes.snapped_to_player": "已吸附至玩家",
   "world_overlays.gui.shapes.empty": "尚未配置 3D 几何图形。点击「+ 新增图形」创建。",

@@ -124,8 +124,15 @@ public class ShapeEditScreen extends Screen {
             Component typeComp = Component.translatableWithFallback(this.typeVal.translationKey(), this.typeVal.defaultDisplayName());
             this.addRenderableWidget(Button.builder(typeComp, b -> {
                 ShapeType next = this.typeVal.next();
-                if (this.nameVal.equals(this.typeVal.defaultDisplayName())) {
-                    this.nameVal = next.defaultDisplayName();
+                String prevLocal = Component.translatableWithFallback(
+                    this.typeVal.translationKey(),
+                    this.typeVal.defaultDisplayName()
+                ).getString();
+                if (this.nameVal.equals(this.typeVal.defaultDisplayName()) || this.nameVal.equals(prevLocal)) {
+                    this.nameVal = Component.translatableWithFallback(
+                        next.translationKey(),
+                        next.defaultDisplayName()
+                    ).getString();
                 }
                 this.typeVal = next;
                 this.radiusXVal = formatDouble(next.defaultRadiusX());
@@ -232,7 +239,8 @@ public class ShapeEditScreen extends Screen {
             Component lbl = Component.translatableWithFallback("world_overlays.gui.shape_edit.snap_to_player", "Snap to Player");
             this.labels.add(new FieldLabel(lbl, left, y + 5));
             this.addRenderableWidget(Button.builder(
-                Component.literal(this.snapVal ? "ON" : "OFF")
+                (this.snapVal ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF)
+                    .copy()
                     .withStyle(this.snapVal ? ChatFormatting.GREEN : ChatFormatting.RED),
                 b -> {
                     this.snapVal = !this.snapVal;

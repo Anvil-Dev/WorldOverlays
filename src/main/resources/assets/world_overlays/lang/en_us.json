@@ -187,6 +187,7 @@
   "world_overlays.gui.shapes.add": "+ Add Shape",
   "world_overlays.gui.shapes.edit": "Edit",
   "world_overlays.gui.shapes.dup": "Dup",
+  "world_overlays.gui.shapes.copy_suffix": " Copy",
   "world_overlays.gui.shapes.snap": "Snap",
   "world_overlays.gui.shapes.snapped_to_player": "Snapped to Player",
   "world_overlays.gui.shapes.empty": "No 3D shapes configured. Click '+ Add Shape' to create one.",

@@ -58,9 +58,13 @@ public class ShapeConfig {
     }
 
     public @NotNull ShapeConfig copy() {
+        return this.copy(" Copy");
+    }
+
+    public @NotNull ShapeConfig copy(@NotNull String copySuffix) {
         ShapeConfig c = new ShapeConfig();
         c.id = UUID.randomUUID().toString();
-        c.name = this.name + " Copy";
+        c.name = this.name + copySuffix;
         c.type = this.type;
         c.enabled = this.enabled;
         c.centerX = this.centerX;

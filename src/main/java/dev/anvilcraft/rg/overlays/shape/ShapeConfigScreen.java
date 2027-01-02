@@ -28,6 +28,8 @@ public class ShapeConfigScreen extends Screen {
     private final @Nullable Screen parent;
     private final List<RowDisplay> rows = new ArrayList<>();
     private int scrollOffset = 0;
+    private int maxScroll = 0;
+    private int scrollTrackRight = 0;
 
     public ShapeConfigScreen(@Nullable Screen parent) {
         super(Component.translatableWithFallback("world_overlays.gui.shapes.title", "WorldOverlays — 3D Shapes"));
@@ -43,31 +45,32 @@ public class ShapeConfigScreen extends Screen {
         this.clearWidgets();
         this.rows.clear();
 
-        int contentWidth = Math.min(600, this.width - 28);
+        int contentWidth = Math.min(600, this.width - 34);
         int left = (this.width - contentWidth) / 2;
+        int rightX = left + contentWidth;
+        this.scrollTrackRight = rightX + 5;
         int listTop = HEADER_HEIGHT + 6;
         int listBottom = this.height - FOOTER_HEIGHT - 6;
         int visibleHeight = Math.max(ROW_HEIGHT, listBottom - listTop);
 
         List<ShapeConfig> shapes = ShapeManager.getInstance().getShapes();
         int totalHeight = shapes.size() * ROW_HEIGHT;
-        int maxScroll = Math.max(0, totalHeight - visibleHeight);
-        this.scrollOffset = Math.clamp(this.scrollOffset, 0, maxScroll);
+        this.maxScroll = Math.max(0, totalHeight - visibleHeight);
+        this.scrollOffset = Math.clamp(this.scrollOffset, 0, this.maxScroll);
 
         for (int i = 0; i < shapes.size(); i++) {
             int rowY = listTop + i * ROW_HEIGHT - this.scrollOffset;
-            if (rowY + ROW_HEIGHT < listTop || rowY > listBottom - 20) {
+            if (rowY < listTop - 2 || rowY + ROW_HEIGHT - 2 > listBottom + 2) {
                 continue;
             }
             ShapeConfig shape = shapes.get(i);
-            int rightX = left + contentWidth;
 
-            int delW = 24;
-            int dupW = 36;
-            int editW = 46;
-            int snapW = 54;
-            int toggleW = 42;
-            int gap = 4;
+            int delW = 20;
+            int dupW = 34;
+            int editW = 36;
+            int snapW = 38;
+            int toggleW = 34;
+            int gap = 3;
 
             int delX = rightX - delW;
             int dupX = delX - gap - dupW;
@@ -75,9 +78,11 @@ public class ShapeConfigScreen extends Screen {
             int snapX = editX - gap - snapW;
             int toggleX = snapX - gap - toggleW;
 
+            Component toggleLabel = (shape.enabled ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF)
+                .copy()
+                .withStyle(shape.enabled ? ChatFormatting.GREEN : ChatFormatting.RED);
             Button toggleBtn = Button.builder(
-                Component.literal(shape.enabled ? "ON" : "OFF")
-                    .withStyle(shape.enabled ? ChatFormatting.GREEN : ChatFormatting.RED),
+                toggleLabel,
                 b -> {
                     shape.enabled = !shape.enabled;
                     ShapeManager.getInstance().save();
@@ -117,7 +122,11 @@ public class ShapeConfigScreen extends Screen {
             Button dupBtn = Button.builder(
                 Component.translatableWithFallback("world_overlays.gui.shapes.dup", "Dup"),
                 b -> {
-                    ShapeManager.getInstance().addShape(shape.copy());
+                    String suffix = Component.translatableWithFallback(
+                        "world_overlays.gui.shapes.copy_suffix",
+                        " Copy"
+                    ).getString();
+                    ShapeManager.getInstance().addShape(shape.copy(suffix));
                     this.rebuildLayout();
                 }
             ).bounds(dupX, rowY + 2, dupW, 20).build();
@@ -132,7 +141,7 @@ public class ShapeConfigScreen extends Screen {
             ).bounds(delX, rowY + 2, delW, 20).build();
             this.addRenderableWidget(delBtn);
 
-            this.rows.add(new RowDisplay(left, rowY, toggleX - left - 6, shape));
+            this.rows.add(new RowDisplay(left, rowY, toggleX - left - 6, rightX, shape));
         }
 
         // Footer buttons
@@ -151,6 +160,10 @@ public class ShapeConfigScreen extends Screen {
                     pos = mc.player.position();
                 }
                 ShapeConfig created = ShapeConfig.createDefault(ShapeType.DESPAWN_SPHERE, pos);
+                created.name = Component.translatableWithFallback(
+                    created.type.translationKey(),
+                    created.type.defaultDisplayName()
+                ).getString();
                 if (this.minecraft != null) {
                     this.minecraft.gui.setScreen(new ShapeEditScreen(this, created, true));
                 }
@@ -174,8 +187,8 @@ public class ShapeConfigScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (scrollY != 0) {
-            this.scrollOffset -= (int) (scrollY * ROW_HEIGHT);
+        if (scrollY != 0 && this.maxScroll > 0) {
+            this.scrollOffset = Math.clamp(this.scrollOffset - (int) (scrollY * ROW_HEIGHT), 0, this.maxScroll);
             this.rebuildLayout();
             return true;
         }
@@ -200,7 +213,7 @@ public class ShapeConfigScreen extends Screen {
             graphics.text(this.font, empty, (this.width - this.font.width(empty)) / 2, HEADER_HEIGHT + 28, 0xFF94A3B8, false);
         } else {
             for (RowDisplay row : this.rows) {
-                graphics.fill(row.x, row.y, row.x + row.width + 224, row.y + ROW_HEIGHT - 2, 0x661E293B);
+                graphics.fill(row.x, row.y, row.rightX, row.y + ROW_HEIGHT - 2, 0x661E293B);
                 // Color swatch
                 int swatchColor = 0xFF000000 | (row.shape.argbColor() & 0x00FFFFFF);
                 graphics.fill(row.x + 4, row.y + 5, row.x + 18, row.y + 19, 0xFFCBD5E1);
@@ -214,8 +227,12 @@ public class ShapeConfigScreen extends Screen {
                     row.shape.renderType.translationKey(),
                     row.shape.renderType.defaultDisplayName()
                 ).getString();
-                int maxTextWidth = Math.max(40, row.width - 28);
-                String summary = trimToWidth(row.shape.name + " [" + typeLabel + "]", maxTextWidth);
+                String displayName = localizeShapeName(row.shape, typeLabel);
+                String rawTitle = displayName.equals(typeLabel)
+                    ? displayName
+                    : displayName + " [" + typeLabel + "]";
+                int maxTextWidth = Math.max(40, row.width - 26);
+                String summary = trimToWidth(rawTitle, maxTextWidth);
                 graphics.text(this.font, summary, row.x + 24, row.y + 4, 0xFFF1F5F9, false);
 
                 String snappedLabel = Component.translatableWithFallback(
@@ -231,7 +248,34 @@ public class ShapeConfigScreen extends Screen {
             }
         }
 
+        if (this.maxScroll > 0) {
+            int trackTop = HEADER_HEIGHT + 6;
+            int trackBottom = this.height - FOOTER_HEIGHT - 6;
+            int trackH = Math.max(16, trackBottom - trackTop);
+            int thumbH = Math.max(16, trackH * trackH / (trackH + this.maxScroll));
+            int thumbY = trackTop + (trackH - thumbH) * this.scrollOffset / this.maxScroll;
+            graphics.fill(this.scrollTrackRight, trackTop, this.scrollTrackRight + 3, trackBottom, 0x55334155);
+            graphics.fill(this.scrollTrackRight, thumbY, this.scrollTrackRight + 3, thumbY + thumbH, 0xCC94A3B8);
+        }
+
         super.extractRenderState(graphics);
+    }
+
+    private static String localizeShapeName(ShapeConfig shape, String typeLabel) {
+        String raw = shape.name == null ? "" : shape.name;
+        if (raw.equals(shape.type.defaultDisplayName())) {
+            return typeLabel;
+        }
+        String enDefaultPrefix = shape.type.defaultDisplayName() + " Copy";
+        if (raw.startsWith(enDefaultPrefix)) {
+            String suffix = Component.translatableWithFallback(
+                "world_overlays.gui.shapes.copy_suffix",
+                " Copy"
+            ).getString();
+            String tail = raw.substring(shape.type.defaultDisplayName().length()).replace(" Copy", suffix);
+            return typeLabel + tail;
+        }
+        return raw;
     }
 
     private String trimToWidth(String text, int maxWidth) {
@@ -253,6 +297,6 @@ public class ShapeConfigScreen extends Screen {
         }
     }
 
-    private record RowDisplay(int x, int y, int width, ShapeConfig shape) {
+    private record RowDisplay(int x, int y, int width, int rightX, ShapeConfig shape) {
     }
 }
