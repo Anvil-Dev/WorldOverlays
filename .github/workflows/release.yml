@@ -1,0 +1,114 @@
+name: Upload Release Asset
+
+on:
+  workflow_dispatch:
+  release:
+    types: [ published ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      CI_BUILD: false
+      PR_BUILD: false
+      VERSION_TYPE: ${{ github.event.release.prerelease && 'beta' || 'release' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read Properties
+        id: properties
+        uses: christian-draeger/read-properties@1.1.1
+        with:
+          path: gradle.properties
+          properties: 'mod_id mod_name mod_version java_version minecraft_version modrinth_id curseforge_id upload publish'
+
+      - name: Setup Java ${{ steps.properties.outputs.java_version }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: ${{ steps.properties.outputs.java_version }}
+
+      - name: Make Gradle Wrapper Executable
+        if: ${{ runner.os != 'Windows' }}
+        run: chmod +x ./gradlew
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: ./gradlew build
+
+      - name: Locate Artifacts
+        id: artifacts
+        shell: bash
+        run: |
+          MAIN_JAR=$(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-shadow.jar' ! -name '*-slim.jar' ! -name '*-dev.jar' | sort | head -n 1)
+          SOURCES_JAR=$(find build/libs -maxdepth 1 -type f -name '*-sources.jar' | sort | head -n 1 || true)
+          if [ -z "$MAIN_JAR" ]; then
+            echo "::error::No main JAR found in build/libs"
+            ls -la build/libs || true
+            exit 1
+          fi
+          RAW_VER="${{ github.event.release.tag_name }}"
+          if [ -z "$RAW_VER" ]; then
+            RAW_VER="${{ steps.properties.outputs.mod_version }}"
+          fi
+          CLEAN_VER="${RAW_VER#v}"
+          echo "main_jar=$MAIN_JAR" >> "$GITHUB_OUTPUT"
+          echo "sources_jar=$SOURCES_JAR" >> "$GITHUB_OUTPUT"
+          echo "version=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+          echo "Resolved MAIN_JAR=$MAIN_JAR SOURCES_JAR=$SOURCES_JAR VERSION=$CLEAN_VER"
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: "${{ steps.properties.outputs.mod_name }} ${{ steps.artifacts.outputs.version }}"
+          path: |
+            ${{ steps.artifacts.outputs.main_jar }}
+            ${{ steps.artifacts.outputs.sources_jar }}
+
+      - name: Publish to maven
+        if: ${{ steps.properties.outputs.publish == 'true' }}
+        run: ./gradlew publish
+        env:
+          MAVEN_URL: ${{ secrets.MAVEN_URL }}
+          MAVEN_USERNAME: ${{ secrets.MAVEN_USER }}
+          MAVEN_PASSWORD: ${{ secrets.MAVEN_PASS }}
+        continue-on-error: true
+
+      - name: Upload Release Jar
+        if: ${{ github.event_name == 'release' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ steps.artifacts.outputs.main_jar }}
+            ${{ steps.artifacts.outputs.sources_jar }}
+
+      - name: Publish to Modrinth and CurseForge
+        uses: Kir-Antipov/mc-publish@v3.3
+        if: ${{ steps.properties.outputs.upload == 'true' }}
+        with:
+          name: "${{ steps.properties.outputs.mod_name }} For NeoForge v${{ steps.artifacts.outputs.version }}"
+          version: ${{ steps.artifacts.outputs.version }}
+          loaders: neoforge
+          game-versions: ${{ steps.properties.outputs.minecraft_version }}
+          version-type: ${{ env.VERSION_TYPE }}
+          java: ${{ steps.properties.outputs.java_version }}
+          environment: "client | server"
+          fail-mode: fail
+          changelog: ${{ github.event.release.body || format('Release v{0}', steps.artifacts.outputs.version) }}
+
+          modrinth-id: ${{ steps.properties.outputs.modrinth_id }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          modrinth-featured: true
+
+          curseforge-id: ${{ steps.properties.outputs.curseforge_id }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+
+          files: |
+            ${{ steps.artifacts.outputs.main_jar }}
+            ${{ steps.artifacts.outputs.sources_jar }}
